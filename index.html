@@ -135,7 +135,7 @@ body:not(.authed) .app{display:none}
   <div style="display:flex;gap:8px"><input id="dburl" type="text" autocomplete="off" placeholder="https://...firebasedatabase.app"><button type="button" id="dbsave" style="margin:0;white-space:nowrap">Save &amp; connect</button></div>
   <div id="dsum" style="margin:6px 0;font-size:.85rem"></div>
   <input id="dfilter" type="text" autocomplete="off" placeholder="Search email, name or Device ID" style="margin:0 0 8px">
-  <div style="display:flex;gap:10px;flex-wrap:wrap;font-size:.8rem;margin:4px 0 6px"><span style="background:#eaf2ff;border-left:6px solid #1a73e8;padding:3px 8px;border-radius:4px"><b style="color:#1a73e8">PLAY STORE</b> ID (Google Play app)</span><span style="background:#f4ecfb;border-left:6px solid #7b3fb3;padding:3px 8px;border-radius:4px"><b style="color:#7b3fb3">DIRECT</b> ID (browser / other)</span></div>
+  <div style="display:flex;gap:10px;flex-wrap:wrap;font-size:.85rem;margin:4px 0 6px;align-items:stretch"><label style="display:flex;align-items:center;gap:8px;margin:0;background:#eaf2ff;border-left:6px solid #1a73e8;padding:8px 12px;border-radius:6px;cursor:pointer"><input type="checkbox" id="f-play" style="width:22px;height:22px;margin:0;flex:none;accent-color:#1a73e8"><span><b style="color:#1a73e8">PLAY STORE</b> ID</span></label><label style="display:flex;align-items:center;gap:8px;margin:0;background:#f4ecfb;border-left:6px solid #7b3fb3;padding:8px 12px;border-radius:6px;cursor:pointer"><input type="checkbox" id="f-direct" style="width:22px;height:22px;margin:0;flex:none;accent-color:#7b3fb3"><span><b style="color:#7b3fb3">DIRECT</b> ID</span></label><span style="font-size:.75rem;color:#5a6b63;align-self:center">Tick to filter. Nothing ticked = both.</span></div>
   <div><table class="devt"><thead><tr><th>Device ID</th><th>Name</th><th>Status</th><th>Trial</th><th>Last seen</th><th></th></tr></thead><tbody id="dev"></tbody></table></div>
 </div>
 <div class="box" id="playbox">
@@ -507,12 +507,18 @@ function drawDevices(){
   try{if(typeof tsDraw==='function')tsDraw()}catch(e){}
   const flt=(q('dfilter')&&q('dfilter').value||'').trim().toLowerCase();
   const all=Object.keys(DEV).filter(k=>DEV[k]&&typeof DEV[k]==='object');
-  const groups={};
-  all.forEach(id=>{const em=String(DEV[id].email||'').trim().toLowerCase();(groups[em]=groups[em]||[]).push(id)});
-  const emails=Object.keys(groups);
+  const gAll={};
+  all.forEach(id=>{const em=String(DEV[id].email||'').trim().toLowerCase();(gAll[em]=gAll[em]||[]).push(id)});
+  const emailsAll=Object.keys(gAll);
   const req=all.filter(i=>DEV[i].requested&&!DEV[i].active).length, act=all.filter(i=>DEV[i].active).length;
-  const multi=emails.filter(e=>e&&groups[e].length>1).length;
-  q('dsum').innerHTML='Emails <b>'+emails.filter(e=>e).length+'</b> &middot; Devices <b>'+all.length+'</b> &middot; Requests <b style="color:#b3261e">'+req+'</b> &middot; Activated <b>'+act+'</b> &middot; Paid <b style="color:#1f6b45">'+all.filter(i=>DEV[i].paid).length+'</b> &middot; Blocked <b>'+all.filter(i=>DEV[i].blocked).length+'</b> &middot; Emails with 2+ IDs <b style="color:#b3261e">'+multi+'</b> &middot; <span style="color:#1a73e8;font-weight:700">Play Store '+all.filter(i=>DEV[i].app==='android').length+'</span> &middot; <span style="color:#7b3fb3;font-weight:700">Direct '+all.filter(i=>DEV[i].app!=='android').length+'</span>';
+  const multi=emailsAll.filter(e=>e&&gAll[e].length>1).length;
+  q('dsum').innerHTML='Emails <b>'+emailsAll.filter(e=>e).length+'</b> &middot; Devices <b>'+all.length+'</b> &middot; Requests <b style="color:#b3261e">'+req+'</b> &middot; Activated <b>'+act+'</b> &middot; Paid <b style="color:#1f6b45">'+all.filter(i=>DEV[i].paid).length+'</b> &middot; Blocked <b>'+all.filter(i=>DEV[i].blocked).length+'</b> &middot; Emails with 2+ IDs <b style="color:#b3261e">'+multi+'</b> &middot; <span style="color:#1a73e8;font-weight:700">Play Store '+all.filter(i=>DEV[i].app==='android').length+'</span> &middot; <span style="color:#7b3fb3;font-weight:700">Direct '+all.filter(i=>DEV[i].app!=='android').length+'</span>';
+  // Play Store / Direct tick filter (none ticked = show both)
+  const fP=!!(q('f-play')&&q('f-play').checked), fD=!!(q('f-direct')&&q('f-direct').checked);
+  const srcOk=id=>{const pl=DEV[id].app==='android';return (!fP&&!fD)||(fP&&pl)||(fD&&!pl)};
+  const groups={};
+  all.filter(srcOk).forEach(id=>{const em=String(DEV[id].email||'').trim().toLowerCase();(groups[em]=groups[em]||[]).push(id)});
+  const emails=Object.keys(groups);
   const t=q('dev'); t.innerHTML='';
   const shown=emails.filter(e=>{
     if(!flt) return true;
@@ -618,6 +624,7 @@ function drawDevices(){
   });
 }
 q('dfilter').addEventListener('input',drawDevices);
+['f-play','f-direct'].forEach(i=>{const e=q(i);if(e)e.addEventListener('change',drawDevices)});
 function connect(){
   if(ES){ES.close();ES=null}
   DEV={};drawDevices();
