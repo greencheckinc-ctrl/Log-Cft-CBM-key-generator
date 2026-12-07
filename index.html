@@ -135,6 +135,7 @@ body:not(.authed) .app{display:none}
   <div style="display:flex;gap:8px"><input id="dburl" type="text" autocomplete="off" placeholder="https://...firebasedatabase.app"><button type="button" id="dbsave" style="margin:0;white-space:nowrap">Save &amp; connect</button></div>
   <div id="dsum" style="margin:6px 0;font-size:.85rem"></div>
   <input id="dfilter" type="text" autocomplete="off" placeholder="Search email, name or Device ID" style="margin:0 0 8px">
+  <div style="display:flex;gap:10px;flex-wrap:wrap;font-size:.8rem;margin:4px 0 6px"><span style="background:#eaf2ff;border-left:6px solid #1a73e8;padding:3px 8px;border-radius:4px"><b style="color:#1a73e8">PLAY STORE</b> ID (Google Play app)</span><span style="background:#f4ecfb;border-left:6px solid #7b3fb3;padding:3px 8px;border-radius:4px"><b style="color:#7b3fb3">DIRECT</b> ID (browser / other)</span></div>
   <div><table class="devt"><thead><tr><th>Device ID</th><th>Name</th><th>Status</th><th>Trial</th><th>Last seen</th><th></th></tr></thead><tbody id="dev"></tbody></table></div>
 </div>
 <div class="box" id="playbox">
@@ -511,7 +512,7 @@ function drawDevices(){
   const emails=Object.keys(groups);
   const req=all.filter(i=>DEV[i].requested&&!DEV[i].active).length, act=all.filter(i=>DEV[i].active).length;
   const multi=emails.filter(e=>e&&groups[e].length>1).length;
-  q('dsum').innerHTML='Emails <b>'+emails.filter(e=>e).length+'</b> &middot; Devices <b>'+all.length+'</b> &middot; Requests <b style="color:#b3261e">'+req+'</b> &middot; Activated <b>'+act+'</b> &middot; Paid <b style="color:#1f6b45">'+all.filter(i=>DEV[i].paid).length+'</b> &middot; Blocked <b>'+all.filter(i=>DEV[i].blocked).length+'</b> &middot; Emails with 2+ IDs <b style="color:#b3261e">'+multi+'</b>';
+  q('dsum').innerHTML='Emails <b>'+emails.filter(e=>e).length+'</b> &middot; Devices <b>'+all.length+'</b> &middot; Requests <b style="color:#b3261e">'+req+'</b> &middot; Activated <b>'+act+'</b> &middot; Paid <b style="color:#1f6b45">'+all.filter(i=>DEV[i].paid).length+'</b> &middot; Blocked <b>'+all.filter(i=>DEV[i].blocked).length+'</b> &middot; Emails with 2+ IDs <b style="color:#b3261e">'+multi+'</b> &middot; <span style="color:#1a73e8;font-weight:700">Play Store '+all.filter(i=>DEV[i].app==='android').length+'</span> &middot; <span style="color:#7b3fb3;font-weight:700">Direct '+all.filter(i=>DEV[i].app!=='android').length+'</span>';
   const t=q('dev'); t.innerHTML='';
   const shown=emails.filter(e=>{
     if(!flt) return true;
@@ -570,11 +571,14 @@ function drawDevices(){
       if(v.requested&&!v.active) tr.style.background='#fde8e6';
       if(v.blocked){tr.style.background='#e6e6e6';tr.style.color='#555';st='<span style="color:#fff;background:#b3261e;padding:1px 6px;border-radius:4px;font-weight:700">BLOCKED</span>'}
       const isNew=ids.length>1&&id===newest&&(Date.now()-born(id))<14*86400000;
-      tr.innerHTML='<td><b>'+esc(id)+'</b><br><small style="color:#1f6b45;font-weight:700">Device '+(ix+1)+'</small>'+(isNew?' <small style="color:#fff;background:#d97706;padding:0 5px;border-radius:8px">NEW</small>':'')+'<br><small>since '+(born(id)?dmy(born(id)):'?')+'</small></td><td>'+esc(v.name||'')+'</td><td>'+st+'</td><td>'+trialCell(v)+(v.extraDays?'<br><small>('+(v.extraDays>0?'+':'')+v.extraDays+' extra days)</small>':'')+'</td><td>'+esc(ago(v.lastSeen))+'</td><td></td>';
+      const isPlay=v.app==='android', srcC=isPlay?'#1a73e8':'#7b3fb3', srcBg=isPlay?'#eaf2ff':'#f4ecfb';
+      const srcTag=' <small style="color:#fff;background:'+srcC+';padding:0 6px;border-radius:8px;font-weight:700">'+(isPlay?'PLAY STORE':'DIRECT')+'</small>';
+      tr.innerHTML='<td><b>'+esc(id)+'</b><br><small style="color:#1f6b45;font-weight:700">Device '+(ix+1)+'</small>'+srcTag+(isNew?' <small style="color:#fff;background:#d97706;padding:0 5px;border-radius:8px">NEW</small>':'')+'<br><small>since '+(born(id)?dmy(born(id)):'?')+'</small></td><td>'+esc(v.name||'')+'</td><td>'+st+'</td><td>'+trialCell(v)+(v.extraDays?'<br><small>('+(v.extraDays>0?'+':'')+v.extraDays+' extra days)</small>':'')+'</td><td>'+esc(ago(v.lastSeen))+'</td><td></td>';
+      tr.style.borderLeft='6px solid '+srcC; if(!tr.style.background) tr.style.background=srcBg;
       tr.className='dv'+(OPEN.has(id)?' open':''); ['Device ID','Name','Status','Trial','Last seen',''].forEach((l,i)=>{tr.children[i].dataset.l=l});
       { const sl=v.blocked?['BLOCKED','#b3261e']:v.active?['Activated','#2f6b3a']:(v.requested?['REQUEST','#b3261e']:['Trial','#777']);
         const sm=document.createElement('td');sm.className='sum';
-        sm.innerHTML='<div class="sl"><b>'+esc(id)+'</b> <small style="color:#1f6b45;font-weight:700">Device '+(ix+1)+'</small>'+(isNew?' <small style="color:#fff;background:#d97706;padding:0 5px;border-radius:8px">NEW</small>':'')+(v.name?'<br><small>'+esc(v.name)+'</small>':'')+(v.paid?'<br><small style="color:#1f6b45;font-weight:700">&#128179; Paid '+inr(v.payAmt)+'</small>':'')+'</div><div class="sst" style="color:'+sl[1]+'">'+sl[0]+' <span style="color:#1f6b45">&#9662;</span></div>';
+        sm.innerHTML='<div class="sl"><b>'+esc(id)+'</b> <small style="color:#1f6b45;font-weight:700">Device '+(ix+1)+'</small>'+srcTag+(isNew?' <small style="color:#fff;background:#d97706;padding:0 5px;border-radius:8px">NEW</small>':'')+(v.name?'<br><small>'+esc(v.name)+'</small>':'')+(v.paid?'<br><small style="color:#1f6b45;font-weight:700">&#128179; Paid '+inr(v.payAmt)+'</small>':'')+'</div><div class="sst" style="color:'+sl[1]+'">'+sl[0]+' <span style="color:#1f6b45">&#9662;</span></div>';
         { const cb=document.createElement('input'); cb.type='checkbox'; cb.checked=SELDEL.has(id); cb.setAttribute('aria-label','Select '+id);
           cb.style.cssText='width:22px;height:22px;margin:0 8px 0 0;vertical-align:middle;flex:none;accent-color:#b3261e';
           cb.onclick=e=>e.stopPropagation(); cb.onchange=()=>{cb.checked?SELDEL.add(id):SELDEL.delete(id);selBar()};
