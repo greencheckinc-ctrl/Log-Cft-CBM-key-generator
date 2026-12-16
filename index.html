@@ -155,6 +155,16 @@ body:not(.authed) .app{display:none}
   <label style="display:flex;gap:8px;align-items:center;margin:0 0 8px"><input type="checkbox" id="ts-all" style="width:auto"> Also show devices not marked as Play app (older versions / web)</label>
   <div id="ts-list"></div>
 </div>
+<div class="box" id="cpbox">
+  <strong>Complimentary Premium (Play Store app)</strong> <span id="cp-live" style="font-size:.8rem;color:#5a6b63"></span>
+  <p style="margin:4px 0 6px;font-size:.8rem;color:#5a6b63">Send a popup &ldquo;<s>&#8377;249</s> FREE for 2 months&rdquo; with an <b>Activate</b> button to Play Store app devices. The days start when the customer taps Activate. During this time: unlimited entries, Merge &amp; sort and no watermark, but ads stay on and no AI. Works only on app versions that have this feature (v33 and later). Needs the Worker token (Play Store box above).</p>
+  <label>Message (optional)</label><input id="cp-msg" type="text" maxlength="300" placeholder="e.g. Thank you for using Log CFT/CBM. Enjoy Premium free for 2 months.">
+  <label>Days</label><input id="cp-days" type="number" min="1" max="365" value="60" inputmode="numeric">
+  <input id="cp-filter" type="text" autocomplete="off" placeholder="Search email or Device ID" style="margin:8px 0 6px">
+  <label style="display:flex;gap:8px;align-items:center;margin:0 0 6px"><input type="checkbox" id="cp-selall" style="width:auto"> Select all shown</label>
+  <div id="cp-list" style="max-height:340px;overflow:auto"></div>
+  <div class="btns"><button type="button" id="cp-send">Send to selected</button><button type="button" id="cp-sendall" class="alt">Send to ALL Play IDs</button><button type="button" id="cp-rev" style="background:#fff;color:#b3261e;border:2px solid #b3261e">Remove from selected</button><button type="button" id="cp-ext" class="alt">+ days to selected</button></div>
+</div>
 <div class="box" id="uvbox">
   <strong>App update popup (Android app)</strong> <span id="uv-live" style="font-size:.8rem;color:#5a6b63"></span>
   <p style="margin:4px 0 6px;font-size:.8rem;color:#5a6b63">When you upload a new app bundle, put its <b>Version code</b> (Play Console > Test and release > App bundle explorer, or the number in the Releases page) in <b>Latest build</b>. Phones with an older build see "New version available" (Later / Update now) when they open the app. <b>Minimum build</b>: phones older than this must update (no Later button). 0 = off. Uses the Worker token saved in the Play Store box.</p>
@@ -879,6 +889,52 @@ async function tsSave(id,f,reset){
     delete TSD[id]; lv.textContent='saved '+id; await plLoad(); tsDraw();
   }catch(e){alert('Could not save: '+(e.message||e)+'. Check that ALLOWED_ORIGIN in the Worker includes this site, and that the new worker.js is deployed.')}
 }
+
+// ---- Complimentary Premium ----
+let CPR={}, CPSEL={};
+async function cpLoad(){
+  if(!PLTOK) return;
+  try{const r=await fetch(PLW+'/admin/comp/list',{headers:{'X-Admin-Token':PLTOK}}); if(r.ok){CPR=(await r.json()).rows||{}}}catch(e){}
+  cpDraw();
+}
+function cpIds(){
+  const flt=(q('cp-filter').value||'').trim().toLowerCase();
+  return Object.keys(DEV).filter(id=>{const v=DEV[id];return v&&typeof v==='object'&&v.app==='android'&&(!flt||id.toLowerCase().indexOf(flt)>-1||String(v.email||'').toLowerCase().indexOf(flt)>-1)}).sort((a,b)=>(DEV[b].lastSeen||0)-(DEV[a].lastSeen||0));
+}
+function cpDraw(){
+  const box=q('cp-list'); if(!box) return; const ids=cpIds(); box.innerHTML='';
+  const c={offered:0,active:0,expired:0}; Object.keys(CPR).forEach(i=>{if(c[CPR[i].state]!==undefined)c[CPR[i].state]++});
+  q('cp-live').textContent=ids.length+' Play device'+(ids.length===1?'':'s')+' · Offered '+c.offered+' · Active '+c.active+' · Expired '+c.expired;
+  ids.forEach(id=>{
+    const v=DEV[id], r=CPR[id], d=document.createElement('label'); d.style.cssText='display:flex;gap:8px;align-items:center;border:1px solid var(--line);border-radius:8px;padding:5px 8px;margin:4px 0;background:#fff;font-size:.85rem';
+    let st='<span style="color:#777">not sent</span>'; if(r){st=r.state==='offered'?'<b style="color:#b36b00">Offered</b>':r.state==='active'?'<b style="color:#2f6b3a">Active</b> till '+plDate(r.until):'<b style="color:#b3261e">Expired</b> '+plDate(r.until)}
+    d.innerHTML='<input type="checkbox" style="width:auto;flex:none"'+(CPSEL[id]?' checked':'')+'><span style="flex:1;min-width:0;overflow-wrap:anywhere"><b>'+(v.email?esc(v.email):'(no email)')+'</b> <small>'+esc(id)+'</small><br>'+st+'</span>';
+    d.querySelector('input').onchange=function(){CPSEL[id]=this.checked};
+    box.appendChild(d);
+  });
+  if(!ids.length) box.textContent='No Play app device yet.';
+}
+async function cpDo(action,ids){
+  if(!PLTOK){alert('First enter the Worker ADMIN_TOKEN in the Play Store box above.');return}
+  if(!ids.length){alert('Select at least one device.');return}
+  const days=parseInt(q('cp-days').value,10)||60, label={offer:'Send complimentary '+days+' days to',revoke:'REMOVE complimentary from',extend:'Add '+days+' days to'}[action];
+  if(!confirm(label+' '+ids.length+' device(s)?'))return;
+  try{
+    const r=await fetch(PLW+'/admin/comp',{method:'POST',headers:{'Content-Type':'application/json','X-Admin-Token':PLTOK},body:JSON.stringify({action:action,ids:ids,days:days,msg:q('cp-msg').value.trim()})});
+    if(r.status===401){alert('Wrong Worker token.');return}
+    const j=await r.json().catch(()=>({})); if(!r.ok){alert('Could not do it (HTTP '+r.status+') '+(j.error||'')+'. Is the new worker.js deployed?');return}
+    alert('Done: '+j.done+(j.skipped?' (skipped '+j.skipped+': already running / nothing to change)':'')); CPSEL={}; q('cp-selall').checked=false; await cpLoad();
+  }catch(e){alert('Could not do it: '+(e.message||e))}
+}
+const cpSel=()=>cpIds().filter(id=>CPSEL[id]);
+q('cp-send').onclick=()=>cpDo('offer',cpSel());
+q('cp-sendall').onclick=()=>cpDo('offer',Object.keys(DEV).filter(id=>DEV[id]&&typeof DEV[id]==='object'&&DEV[id].app==='android'));
+q('cp-rev').onclick=()=>cpDo('revoke',cpSel());
+q('cp-ext').onclick=()=>cpDo('extend',cpSel());
+q('cp-filter').addEventListener('input',cpDraw);
+q('cp-selall').addEventListener('change',function(){cpIds().forEach(id=>{CPSEL[id]=this.checked});cpDraw()});
+setInterval(()=>{if(PLTOK&&!q('cp-list').contains(document.activeElement))cpLoad()},60000);
+setTimeout(cpLoad,2500);
 q('ts-filter').addEventListener('input',()=>{tsDraw()});
 q('ts-all').addEventListener('change',()=>{tsDraw()});
 async function uvLoad(){
